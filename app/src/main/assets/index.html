@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Crypto Dormant Finder</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf2f7;font-family:Tahoma,Arial,sans-serif}
+main{max-width:900px;margin:auto;padding:18px}.hero,.panel{border:1px solid #26364d;border-radius:18px;padding:18px;background:#121d2e;margin-bottom:14px}
+.hero{background:linear-gradient(135deg,#14243a,#101827)}h1{margin:0 0 8px;font-size:23px}.muted{color:#a9b8ca;font-size:13px;line-height:1.9}
+form{display:grid;grid-template-columns:1fr auto;gap:9px}input,button{border-radius:10px;padding:12px;border:1px solid #34465e;background:#0c1625;color:#fff;min-width:0}
+button{background:#2463eb;border:0;font-weight:bold;cursor:pointer}button.secondary{background:#26364d}.results{display:grid;gap:10px;margin-top:12px}
+.item{border:1px solid #2b3b52;padding:13px;border-radius:12px;overflow-wrap:anywhere}.tag{display:inline-block;padding:4px 8px;border-radius:8px;background:#26364d;font-size:12px;margin:5px 0}
+.warn{background:#674b20}.good{background:#174b3c}.error{background:#632e38}
+@media(max-width:600px){main{padding:12px}.hero,.panel{padding:14px}form{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<section class="hero"><h1>🔎 Crypto Dormant Finder</h1><div class="muted">تحلیل آدرس‌های عمومی بلاکچین. این برنامه کلید خصوصی نمی‌خواهد و امکان هک یا برداشت از کیف پول دیگران ندارد.</div></section>
+<section class="panel"><h3>افزودن آدرس عمومی بیت‌کوین</h3>
+<form id="add"><input id="address" placeholder="آدرس عمومی BTC" required autocomplete="off"><button>افزودن</button></form>
+<div class="muted">در نسخه آزمایشی، بررسی زنده برای آدرس‌های عمومی BTC فعال است. شبکه‌های دیگر در نسخه‌های بعدی اضافه می‌شوند.</div></section>
+<section class="panel"><label for="years">فیلتر قدمت فعالیت (سال): </label><select id="years"><option value="10">۱۰ سال</option><option value="5">۵ سال</option><option value="1">۱ سال</option></select>
+<p><button id="scan">بررسی آدرس‌ها</button> <button class="secondary" id="refresh">تازه‌سازی</button></p><div id="results" class="results"></div></section>
+<p class="muted">نکته: قدمت آدرس از اولین تراکنش قابل مشاهده قابل محاسبه است، نه تاریخ ایجاد کلید. غیرفعال بودن یا موجودی مثبت، نشانه بی‌صاحب بودن نیست. انتقال فقط با کلید معتبر و اختیار قانونی مالک انجام شود.</p>
+</main>
+<script>
+const KEY='cdf_btc_addresses_v1', out=document.getElementById('results');
+function getList(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return []}}
+function saveList(a){localStorage.setItem(KEY,JSON.stringify(a))}
+function renderList(){const a=getList();out.innerHTML=a.length?a.map(x=>`<div class="item"><b>BTC</b><div>${x}</div><span class="tag">ذخیره‌شده در همین گوشی</span><button class="secondary" onclick="removeAddress('${x}')">حذف</button></div>`).join(''):'<div class="muted">هنوز آدرسی اضافه نشده است.</div>'}
+window.removeAddress=function(x){saveList(getList().filter(a=>a!==x));renderList()}
+document.getElementById('add').onsubmit=e=>{e.preventDefault();const a=document.getElementById('address').value.trim();if(a.length<26||a.length>90){alert('آدرس بیت‌کوین معتبر به نظر نمی‌رسد.');return}const list=getList();if(!list.includes(a))list.push(a);saveList(list);document.getElementById('address').value='';renderList()};
+document.getElementById('refresh').onclick=renderList;
+document.getElementById('scan').onclick=async()=>{const list=getList();if(!list.length){renderList();return}out.innerHTML='<div class="muted">در حال دریافت داده عمومی…</div>';let rows=[];
+for(const address of list){try{
+const r=await fetch('https://mempool.space/api/address/'+encodeURIComponent(address));if(!r.ok)throw Error('خطا در دریافت آدرس');const d=await r.json();const c=d.chain_stats||{},m=d.mempool_stats||{};
+const sats=(c.funded_txo_sum||0)+(m.funded_txo_sum||0)-(c.spent_txo_sum||0)-(m.spent_txo_sum||0);
+const txr=await fetch('https://mempool.space/api/address/'+encodeURIComponent(address)+'/txs');if(!txr.ok)throw Error('تاریخ تراکنش دریافت نشد');const txs=await txr.json();let last=null;if(txs.length&&txs[0].status&&txs[0].status.confirmed)last=txs[0].status.block_time;
+let days=last?Math.floor((Date.now()/1000-last)/86400):null;let years=days===null?null:days/365.25;let threshold=Number(document.getElementById('years').value);let old=years!==null&&years>=threshold;
+rows.push(`<div class="item"><b>BTC</b><div>${address}</div><div>موجودی: ${(sats/1e8).toFixed(8)} BTC</div><div>آخرین فعالیت: ${days===null?'نامشخص':days+' روز قبل'}</div><span class="tag ${old?'warn':'good'}">${old?'بدون فعالیت اخیر در آستانه انتخاب‌شده':'فعال‌تر / نیازمند بررسی'}</span><div class="muted">این داده‌ها عمومی هستند و مالکیت یا امکان برداشت را مشخص نمی‌کنند.</div></div>`);
+}catch(e){rows.push(`<div class="item"><b>BTC</b><div>${address}</div><span class="tag error">${e.message||'خطا'}</span></div>`)}}
+out.innerHTML=rows.join('')};
+renderList();
+</script></body></html>
